@@ -292,9 +292,10 @@ function renderDiff(el, key) {
   const d = diffInfo(key);
   el.className = 'diff';
   el.replaceChildren(changeChip(d ? '전일 대비' : '', d));
+  if (!d) return;
   const hint = document.createElement('div');
   hint.className = 'small';
-  hint.textContent = d ? `비교 기준: ${d.from}${d.manual ? ' (수동 입력값)' : d.backfilled ? ' (소급 조회값)' : ''}` : '다른 KST 날짜 기록이 쌓이면 표시됩니다.';
+  hint.textContent = `비교일 ${d.from}${d.manual ? ' · 수동 입력' : d.backfilled ? ' · 소급 조회' : ''}`;
   el.appendChild(hint);
 }
 
@@ -362,9 +363,9 @@ function render() {
   if (stale) { sl.textContent = ''; sl.removeAttribute('title'); }
   else if (lv) {
     const ref = lv.fetched_at || state.last_success_at;
-    sl.textContent = `최신값 (기준: ${ref ? kstStamp(ref) : '시각 정보 없음'})`;
+    sl.textContent = ref ? `${kstStamp(ref)} 조회` : '조회 시각 정보 없음';
     sl.title = `출처 기준일 ${lv.source_date || '-'} · 자동 갱신: 열 때와 30분마다 조회`;
-  } else { sl.textContent = '아직 조회한 값이 없습니다. "실제 환율 조회"를 눌러주세요.'; sl.removeAttribute('title'); }
+  } else { sl.textContent = '조회된 환율이 없습니다.'; sl.removeAttribute('title'); }
   $('status-guide').textContent = stale ? '안내: ' + state.error_guide : '';
   $('retry-btn').hidden = !stale;
   const times = [];
@@ -412,8 +413,7 @@ function render() {
   $('table-scope').value = tableScope();
   $('table-size').value = String(size);
   $('table-note').textContent = n
-    ? `${n.toLocaleString()}건 중 ${(offset + 1).toLocaleString()}–${(offset + count).toLocaleString()}번째 (최신순)`
-      + (tableScope() === 'range' ? ` · 저장된 전체 ${state.history.length.toLocaleString()}건은 '전체 기록'으로 바꾸면 볼 수 있습니다` : ' · 전체 기록')
+    ? `${(offset + 1).toLocaleString()}–${(offset + count).toLocaleString()} / ${n.toLocaleString()}건 · 최신순`
     : '표시할 기록이 없습니다.';
   $('table-pager').hidden = pages <= 1;
   $('pg-input').value = String(tablePage);
@@ -446,7 +446,7 @@ function render() {
       } else td.textContent = t;
       tr.appendChild(td);
     });
-    // ✨ 버튼: 이 날의 변화를 직전 기록과 비교해 AI에게 설명해 달라고 요청
+    // 이 날의 변화를 직전 기록과 비교해 AI에게 설명해 달라고 요청
     const aiTd = document.createElement('td');
     aiTd.className = 'ai-col';
     const gi = state.history.length - win.length + k; // 전체 기록에서의 위치
@@ -454,7 +454,7 @@ function render() {
     const aiBtn = document.createElement('button');
     aiBtn.type = 'button';
     aiBtn.className = 'link-btn ai-row';
-    aiBtn.textContent = '✨';
+    aiBtn.textContent = '해설';
     aiBtn.title = '이 날의 변화를 AI에게 물어보기';
     aiBtn.setAttribute('aria-label', `${h.kst_date} 환율 변화 AI 설명`);
     const off = !prevRec || h.synthetic || prevRec.synthetic;
@@ -533,7 +533,7 @@ function drawChart(id, key, title, opts = {}) {
   if (pts.length < 2) {
     const p = document.createElement('p');
     p.className = 'small';
-    p.textContent = '선택한 기간에 기록이 2건 이상 필요합니다. 기간을 늘리거나 "전체 과거 값 다시 가져오기"를 눌러 보세요.';
+    p.textContent = '차트에는 기록이 2건 이상 필요합니다.';
     box.appendChild(p);
     return;
   }
@@ -792,20 +792,48 @@ function buildAiContext(focus, fixedDays) {
 
 // ----- AI 호출 (스트리밍) -----
 const AI_ERRORS = {
-  auth: 'AI 인증키 오류 (서버 설정 확인 필요)', quota: 'AI 사용 한도를 초과했습니다 (잠시 후 다시 시도)', timeout: 'AI 응답 시간 초과',
+  auth: 'AI 인증키 오류 (입력한 키를 확인하거나 서버 설정을 확인하세요)', quota: 'AI 사용 한도를 초과했습니다 (잠시 후 다시 시도)', timeout: 'AI 응답 시간 초과',
   upstream: 'AI 서비스 응답 오류 (잠시 후 다시 시도)', empty: 'AI가 빈 응답을 반환했습니다', internal: '서버 내부 오류',
 };
 let chatHistory = []; // 대화 기억: [{role:'user'|'model', text}]
+
+// ----- 방문자 본인의 AI 키 (이 브라우저에만 저장) -----
+const KEY_STORE = 'userGeminiKey';
+const KEY_PATTERN = /^[A-Za-z0-9_-]{20,100}$/;
+function getUserKey() {
+  try { const k = localStorage.getItem(KEY_STORE) || ''; return KEY_PATTERN.test(k) ? k : ''; } catch (_) { return ''; }
+}
+function renderKeyBox(msg) {
+  const has = !!getUserKey();
+  $('key-summary').textContent = has ? '개인 AI 키 사용 중' : '개인 AI 키 설정';
+  $('key-clear').hidden = !has;
+  $('key-input').value = '';
+  $('key-msg').textContent = msg || '';
+}
+$('key-save').addEventListener('click', () => {
+  const v = $('key-input').value.trim();
+  if (!KEY_PATTERN.test(v)) { $('key-msg').textContent = '키 형식이 올바르지 않습니다. 구글에서 복사한 키 전체를 붙여넣어 주세요.'; return; }
+  try { localStorage.setItem(KEY_STORE, v); } catch (_) { $('key-msg').textContent = '이 브라우저에서는 키를 저장할 수 없습니다.'; return; }
+  renderKeyBox('저장했습니다. 이제 질문해 보세요.');
+});
+$('key-clear').addEventListener('click', () => {
+  try { localStorage.removeItem(KEY_STORE); } catch (_) { /* 무시 */ }
+  renderKeyBox('삭제했습니다.');
+});
+renderKeyBox();
 // ctx: buildAiContext 결과. onStatus(text) 진행 안내, onDelta(fullText) 답변이 늘어날 때마다 호출
 async function askAI({ question, mode = 'chat', ctx, onStatus, onDelta }) {
   const body = { question, mode, history: mode === 'chat' ? chatHistory.slice(-6) : [], context: { latest: ctx.latest, range: ctx.range } };
   let res;
   try {
-    res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+    const headers = { 'Content-Type': 'application/json' };
+    const userKey = getUserKey();
+    if (userKey) headers['x-user-gemini-key'] = userKey;
+    res = await fetch('/api/chat', { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
   } catch (e) {
     throw new ChatError(e.name === 'TimeoutError' ? '응답 시간 초과' : '서버에 연결할 수 없습니다');
   }
-  if (!res.ok) throw new ChatError(res.status === 400 ? '질문 형식 오류' : res.status === 429 ? '요청이 너무 많습니다 (잠시 후 다시 시도)' : res.status === 503 ? 'AI 키가 서버에 설정되지 않았습니다' : `서버 오류 (${res.status})`);
+  if (!res.ok) throw new ChatError(res.status === 400 ? '질문 형식 오류' : res.status === 429 ? '요청이 너무 많습니다 (잠시 후 다시 시도)' : res.status === 503 ? 'AI 키가 설정되지 않았습니다 (위의 "내 AI 키 입력"에 키를 넣어 주세요)' : `서버 오류 (${res.status})`);
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   let buf = '', text = '', meta = null, truncated = false;
@@ -934,7 +962,7 @@ async function onChat(ev) {
       else await onRealFetch();
     }
     const ctx = buildAiContext(focus);
-    if (!ctx) throw new ChatError('조회된 환율 값이 없습니다. "실제 환율 조회"로 값을 먼저 가져와 주세요.', true);
+    if (!ctx) throw new ChatError('먼저 환율을 새로고침해 주세요.', true);
     const out = await askAI({
       question: q, mode: 'chat', ctx,
       onStatus: (t) => { if (wait.isConnected) wait.textContent = t; },
@@ -969,7 +997,7 @@ function setChatBusy(b) {
   document.querySelectorAll('.chip').forEach((c) => { c.disabled = b; });
   $('chat-reset').disabled = b;
   document.querySelectorAll('#chart-ask button').forEach((c) => { c.disabled = b; });
-  document.querySelectorAll('.ai-row').forEach((c) => { c.disabled = b || c.dataset.off === '1'; }); // 표의 ✨ 버튼 (원래 비활성인 것은 유지)
+  document.querySelectorAll('.ai-row').forEach((c) => { c.disabled = b || c.dataset.off === '1'; }); // 원래 비활성인 버튼은 유지
   if (!b) $('chat-input').focus({ preventScroll: true }); // 입력창이 화면 밖이면 브라우저가 페이지를 내려 버리므로 스크롤은 막는다
 }
 function updateCount() {
@@ -1028,9 +1056,7 @@ function insightSentence() {
   if (hasPeriod) s += `, 최근 30일 기준으로는 ${periodPhrase('달러', su)}, ${periodPhrase('엔화', sj)}입니다.`;
   else s += '.';
   const note = [`기준일 ${state.last_valid.kst_date}`];
-  if (du) note.push(`전일(${du.from}) 대비`);
-  if (hasPeriod) note.push(`최근 30일 = ${recs[0].kst_date} ~ ${recs[recs.length - 1].kst_date}`);
-  if (state.status === 'stale') note.push('⚠ 최신이 아닐 수 있는 값');
+  if (state.status === 'stale') note.push('이전 조회값');
   return { text: s, note: note.join(' · ') };
 }
 function maybeInsight() {
@@ -1078,7 +1104,7 @@ function renderChartAsk() {
   if (chartSel) {
     const n = state.history.filter((h) => !h.synthetic && h.kst_date >= chartSel.start && h.kst_date <= chartSel.end).length;
     info.textContent = `선택 구간 ${chartSel.start} ~ ${chartSel.end} (${n}영업일)`;
-    ask.textContent = '✨ 이 구간 AI에게 설명 요청';
+    ask.textContent = '선택 구간 AI 해설';
     ask.addEventListener('click', () => askAboutRange({ ...chartSel }));
     const clear = document.createElement('button');
     clear.type = 'button';
@@ -1087,8 +1113,8 @@ function renderChartAsk() {
     clear.addEventListener('click', () => setChartSel(null, null));
     el.append(info, ask, clear);
   } else {
-    info.textContent = '그래프를 마우스로 드래그하면 구간을 고를 수 있어요.';
-    ask.textContent = `✨ ${RANGE_NAMES[rangeDays()] || '표시 기간'} 흐름 AI 설명`;
+    info.textContent = '차트를 드래그해 구간 선택';
+    ask.textContent = `${RANGE_NAMES[rangeDays()] || '표시 기간'} AI 해설`;
     ask.addEventListener('click', () => askAboutRange(null));
     el.append(info, ask);
   }
@@ -1192,7 +1218,8 @@ function fillCalcOptions() {
 function renderCalc() {
   fillCalcOptions();
   const res = $('calc-result'), det = $('calc-detail'), copyBtn = $('calc-copy');
-  res.replaceChildren(); det.replaceChildren(); calcText = '';
+  const warning = $('calc-warning');
+  res.replaceChildren(); det.replaceChildren(); warning.textContent = ''; calcText = '';
   const rates = ratesNow();
   if (!rates) { res.textContent = '환율 값을 먼저 조회해 주세요.'; copyBtn.disabled = true; return; }
   const raw = $('calc-amount').value.replace(/[,\s]/g, '');
@@ -1211,15 +1238,15 @@ function renderCalc() {
   const used = [...new Set([from, to])].filter((c) => c !== 'KRW');
   for (const c of used) {
     lines.push(c === 'JPY'
-      ? `100 JPY = ${fmt(rates.JPY * 100)}원  (1 JPY = ${fmt(rates.JPY, 4)}원)`
+      ? `100 JPY = ${fmt(rates.JPY * 100)}원`
       : `1 ${c} = ${fmt(rates[c])}원`);
   }
   if (from !== 'KRW' && to !== 'KRW' && from !== to) lines.push(`1 ${from} = ${fmt(rates[from] / rates[to], 4)} ${to}  (원화를 거쳐 계산)`);
-  if (used.includes('JPY')) lines.push('※ 엔화는 보통 100엔 기준으로 고시됩니다. 1엔 값은 100엔 값의 1/100입니다.');
-  lines.push(`기준: ${basisText()}`);
-  if (state.status === 'stale') lines.push('⚠ 최신이 아닐 수 있는 값으로 계산했습니다.');
-  if (state.last_valid.synthetic) lines.push('⚠ 합성(시험) 값으로 계산했습니다.');
-  lines.push('실제 환전·송금 환율은 은행·환전소의 수수료와 우대율에 따라 다릅니다.');
+  lines.push(basisText(), '실제 환전 금액은 수수료와 우대율에 따라 달라집니다.');
+  const warnings = [];
+  if (state.status === 'stale') warnings.push('이전 조회값으로 계산');
+  if (state.last_valid.synthetic) warnings.push('시험용 값 사용');
+  warning.textContent = warnings.join(' · ');
   lines.forEach((t) => { const p = document.createElement('div'); p.textContent = t; det.appendChild(p); });
 
   calcText = `${calcFmt(from, amount)} ${unitLabel(from)} = ${calcFmt(to, out)} ${unitLabel(to)} (적용 환율: ${used.map((c) => (c === 'JPY' ? `100 JPY = ${fmt(rates.JPY * 100)}원` : `1 ${c} = ${fmt(rates[c])}원`)).join(', ') || '원 기준'}; ${basisText()})`;
@@ -1328,13 +1355,13 @@ function renderCrossNote() {
   else {
     const dir = jpy > 0 ? '올랐' : '내렸';
     why.textContent = Math.abs(usd) >= Math.abs(ujy)
-      ? `이 기간 원/엔이 ${dir}습니다. 주된 이유는 달러 대비 원화의 움직임(원/달러 ${pctSign(usd)}${fmt(Math.abs(usd))}%, ${usd > 0 ? '원화 약세' : '원화 강세'})입니다.`
-      : `이 기간 원/엔이 ${dir}습니다. 주된 이유는 달러 대비 엔화의 움직임(달러/엔 ${pctSign(ujy)}${fmt(Math.abs(ujy))}%, ${ujy > 0 ? '엔화 약세' : '엔화 강세'})입니다.`;
+      ? `원/엔은 ${dir}습니다. 원화의 달러 대비 변동폭이 더 컸거나 같았습니다.`
+      : `원/엔은 ${dir}습니다. 엔화의 달러 대비 변동폭이 더 컸습니다.`;
   }
   box.appendChild(why);
   const how = document.createElement('p');
   how.className = 'small';
-  how.textContent = '원/엔 = 원/달러 ÷ 달러/엔. 원/엔이 내려가는 길은 ① 원화가 달러에 강해지거나(원/달러↓) ② 엔화가 달러에 약해지는 것(달러/엔↑) 두 가지입니다.';
+  how.textContent = '원/엔 = 원/달러 ÷ 달러/엔';
   box.appendChild(how);
 }
 
@@ -1711,7 +1738,7 @@ async function backfill(auto, full = true) {
     save(); render();
 
     if (limited) {
-      msg.textContent = `시험용(sample) 인증키라 구간마다 일부만 가져왔습니다 (${changed.toLocaleString()}건). 정식 인증키를 설정한 뒤 "전체 과거 값 다시 가져오기"를 누르세요.`;
+      msg.textContent = `시험용 키로 ${changed.toLocaleString()}건을 가져왔습니다. 전체 기록은 정식 키로 다시 조회하세요.`;
     } else if (failure) {
       const why = (ERRORS[failure.kind] || ERRORS.schema).msg;
       msg.textContent = rows.length

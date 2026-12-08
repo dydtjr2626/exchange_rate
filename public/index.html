@@ -14,10 +14,13 @@
 <body>
 <main>
   <div class="page-head">
-    <h1>실시간 환율 정보판 <span class="dev-flag dev-only">개발자 모드</span></h1>
-    <button type="button" id="theme-toggle" class="icon-btn" aria-label="다크 모드로 전환" title="다크 모드로 전환">🌙</button>
+    <h1>환율 정보판 <span class="dev-flag dev-only">개발자 모드</span></h1>
+    <div class="head-actions">
+      <button id="refresh-btn">환율 새로고침</button>
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="다크 모드로 전환" title="다크 모드로 전환">🌙</button>
+    </div>
   </div>
-  <div id="net-banner" class="net-banner" role="status" hidden>오프라인 상태입니다. 마지막으로 가져온 값을 표시하고 있습니다. 연결되면 자동으로 다시 조회합니다.</div>
+  <div id="net-banner" class="net-banner" role="status" hidden>오프라인 · 연결되면 자동으로 다시 조회합니다.</div>
 
   <div class="layout">
     <div class="main-col">
@@ -41,9 +44,9 @@
 
       <section class="cards">
         <article class="card" id="card-usd">
-          <h2>USD / KRW</h2>
+          <h2>미국 달러 <span class="small">USD</span></h2>
           <div class="value" id="usd-value">-</div>
-          <div class="unit">1 USD 당 원화</div>
+          <div class="unit">1달러 기준</div>
           <div class="diff" id="usd-diff"></div>
           <div class="card-actions">
             <button type="button" class="outline sm copy-rate" data-cur="USD" title="출처와 시각이 포함된 한 줄로 복사">📋 복사</button>
@@ -52,9 +55,9 @@
           <span class="stale-tag" id="usd-stale" hidden>오래된 값</span>
         </article>
         <article class="card" id="card-jpy">
-          <h2>JPY / KRW</h2>
+          <h2>일본 엔 <span class="small">JPY</span></h2>
           <div class="value" id="jpy-value">-</div>
-          <div class="unit">100 JPY 당 원화</div>
+          <div class="unit">100엔 기준</div>
           <div class="diff" id="jpy-diff"></div>
           <div class="card-actions">
             <button type="button" class="outline sm copy-rate" data-cur="JPY" title="출처와 시각이 포함된 한 줄로 복사">📋 복사</button>
@@ -82,44 +85,50 @@
           <select id="calc-to" aria-label="받을 통화"></select>
         </div>
         <div id="calc-result" class="calc-result" aria-live="polite"></div>
-        <div id="calc-detail" class="calc-detail small"></div>
+        <p id="calc-warning" class="small"></p>
+        <details class="calc-basis">
+          <summary>적용 환율과 계산 기준</summary>
+          <div id="calc-detail" class="calc-detail small"></div>
+        </details>
         <div class="calc-actions"><button type="button" id="calc-copy" class="outline sm">📋 결과 복사</button></div>
       </section>
 
       <section class="meta">
-        <h2>출처 · 시각</h2>
-        <dl>
-          <dt>출처</dt><dd id="m-source">-</dd>
-          <dt>출처 시각</dt><dd id="m-source-time">-</dd>
-          <dt>조회 시각</dt><dd id="m-fetched">-</dd>
-          <dt>기준 시간대</dt><dd>KST (Asia/Seoul, UTC+9)</dd>
-        </dl>
-        <div class="btn-group">
-          <button id="refresh-btn">실제 환율 조회</button>
-          <button id="backfill-btn" class="outline">전체 과거 값 다시 가져오기</button>
-        </div>
-        <p id="backfill-msg" class="small"></p>
-        <details class="dev-only">
-          <summary>원자료 (raw response)</summary>
-          <pre id="raw">-</pre>
+        <details class="source-details">
+          <summary>출처 및 조회 정보</summary>
+          <dl>
+            <dt>출처</dt><dd id="m-source">-</dd>
+            <dt>출처 시각</dt><dd id="m-source-time">-</dd>
+            <dt>조회 시각</dt><dd id="m-fetched">-</dd>
+            <dt>기준 시간대</dt><dd>KST (UTC+9)</dd>
+          </dl>
+          <div class="btn-group">
+            <button id="backfill-btn" class="outline">과거 환율 다시 조회</button>
+          </div>
+          <p id="backfill-msg" class="small"></p>
+          <details class="dev-only">
+            <summary>원자료 (raw response)</summary>
+            <pre id="raw">-</pre>
+          </details>
         </details>
       </section>
 
       <section class="trend">
-        <h2>최근 변화 (일별 기록)</h2>
-        <div class="range-bar">
-          <label for="range-select">표시 기간</label>
-          <select id="range-select">
-            <option value="1">1일</option>
-            <option value="7">7일</option>
-            <option value="30">30일</option>
-            <option value="90">90일</option>
-            <option value="180">180일</option>
-            <option value="365">365일</option>
-            <option value="3650">10년</option>
-            <option value="0">전체 (1977~)</option>
-          </select>
-          <span class="small">차트 · 통계 · 표 · 내려받기에 적용됩니다 (표 범위는 아래에서 따로 바꿀 수 있어요)</span>
+        <div class="section-head">
+          <h2>환율 추이</h2>
+          <div class="range-bar">
+            <label for="range-select">표시 기간</label>
+            <select id="range-select">
+              <option value="1">1일</option>
+              <option value="7">7일</option>
+              <option value="30">30일</option>
+              <option value="90">90일</option>
+              <option value="180">180일</option>
+              <option value="365">365일</option>
+              <option value="3650">10년</option>
+              <option value="0">전체 (1977~)</option>
+            </select>
+          </div>
         </div>
         <div class="charts">
           <div class="chart" id="chart-usd"></div>
@@ -127,12 +136,10 @@
         </div>
         <div id="chart-ask" class="chart-ask"></div>
         <div id="chart-legend" class="legend"></div>
-        <p class="small">같은 값은 아래 표에서도 볼 수 있습니다.</p>
-
-        <h3 class="sub-title">기간 통계 <span class="small">(선택한 기간, 코드로 계산)</span></h3>
+        <h3 class="sub-title">기간 통계</h3>
         <div id="stats" class="stats"></div>
 
-        <h3 class="sub-title">교차 환율: 엔화가 약해진 걸까, 원화가 강해진 걸까?</h3>
+        <h3 class="sub-title">교차 환율</h3>
         <div class="cross">
           <div class="chart" id="chart-cross"></div>
           <div id="cross-note" class="cross-note"></div>
@@ -140,7 +147,7 @@
       </section>
 
       <section class="history">
-        <h2>일별 기록 (KST 날짜 기준)</h2>
+        <h2>일별 환율 기록</h2>
         <div class="table-controls">
           <label class="small" for="table-scope">표 범위</label>
           <select id="table-scope"><option value="range">표시 기간</option><option value="all">전체 기록</option></select>
@@ -216,29 +223,36 @@
     <aside class="chat-col">
       <section class="chat" id="chat-panel">
         <div class="chat-head">
-          <h2>AI 환율 해설 (일반적 추론)</h2>
+          <h2>AI 환율 해설</h2>
           <button type="button" id="chat-reset" class="link-btn" title="대화 기억을 지우고 처음부터 시작합니다">새 대화</button>
         </div>
-        <p class="small chat-sub">앞선 대화를 기억하고, 필요하면 한국은행 데이터를 직접 조회해 답합니다.</p>
+        <details id="key-box" class="key-box">
+          <summary id="key-summary">개인 AI 키 설정</summary>
+          <p class="small">Gemini API 키는 브라우저에 저장되며 질문할 때 사용됩니다.
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">키 발급</a></p>
+          <div class="key-row">
+            <input id="key-input" type="password" autocomplete="off" spellcheck="false" aria-label="Gemini API 키" placeholder="Gemini API 키" maxlength="100">
+            <button type="button" id="key-save">저장</button>
+            <button type="button" id="key-clear" class="link-btn" hidden>삭제</button>
+          </div>
+          <p id="key-msg" class="small" role="status"></p>
+        </details>
         <div id="insight" class="insight" hidden>
-          <div class="insight-head"><span>📊 오늘의 한 줄 요약</span><span class="insight-tag" title="수치와 문장을 모두 코드가 계산해서 만듭니다. 표현 기준: 하루 변화 ±0.1% 미만 '거의 변동 없음', ±0.5% 미만 '소폭', ±1% 미만 '다소', 그 이상 '큰 폭' / 30일 변화는 ±0.5%, ±2%, ±4% 기준">코드로 계산</span></div>
+          <div class="insight-head">환율 요약</div>
           <p id="insight-text"></p>
           <p id="insight-note" class="small"></p>
         </div>
         <div id="chat-examples" class="examples">
-          <button type="button" class="chip">오늘 환율이 왜 올랐어?</button>
-          <button type="button" class="chip">지난 1년 동안 환율은 어땠어?</button>
-          <button type="button" class="chip">엔화 환율은 어때?</button>
-          <button type="button" class="chip">환율이 오르면 어떤 영향이 있어?</button>
-          <button type="button" class="chip">다음 달 일본 여행 환전 지금 해도 돼?</button>
+          <button type="button" class="chip">최근 달러 흐름은?</button>
+          <button type="button" class="chip">최근 엔화 흐름은?</button>
         </div>
         <div id="chat-log"></div>
         <form id="chat-form">
-          <input id="chat-input" maxlength="200" placeholder="예: 오늘 환율이 왜 올랐어?" required>
+          <input id="chat-input" maxlength="200" aria-label="환율 질문" placeholder="환율에 대해 질문하세요" required>
           <button type="submit" id="chat-btn">질문</button>
         </form>
         <div id="chat-count" class="count small">0 / 200</div>
-        <p class="disclaimer">⚠ 참고용 정보이며 투자 조언이 아닙니다. 환율은 예측할 수 없고, 실제 환전·송금 환율은 은행마다 다릅니다.</p>
+        <p class="disclaimer">AI 답변은 참고용입니다.</p>
       </section>
     </aside>
   </div>

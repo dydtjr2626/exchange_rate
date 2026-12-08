@@ -422,7 +422,10 @@ function errorCode(e) {
 // ---------- 핸들러 ----------
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
-  const key = process.env.GEMINI_API_KEY;
+  // 방문자가 사이트에서 직접 넣은 키(헤더)가 있으면 그것을 우선 쓰고, 없으면 서버 환경변수 키를 쓴다. 어떤 키도 기록하지 않는다.
+  const rawUserKey = req.headers && req.headers['x-user-gemini-key'];
+  const userKey = typeof rawUserKey === 'string' && /^[A-Za-z0-9_-]{20,100}$/.test(rawUserKey.trim()) ? rawUserKey.trim() : '';
+  const key = userKey || process.env.GEMINI_API_KEY;
   if (!key) return res.status(503).json({ error: 'not_configured' });
   if (rateLimited(req)) return res.status(429).json({ error: 'rate_limited' });
 
